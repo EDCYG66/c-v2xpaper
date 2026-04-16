@@ -1,0 +1,758 @@
+%% 
+%% Copyright 2007-2026 Elsevier Ltd
+%% 
+%% This file is part of the 'Elsarticle Bundle'.
+%% ---------------------------------------------
+%% 
+%% Template article for Elsevier's document class `elsarticle'
+%% with numbered style bibliographic references
+%% for Physical Communication journal
+%%
+\documentclass[3p,times,twocolumn]{elsarticle}
+
+\usepackage{amsmath,amssymb,amsfonts,amsthm,bm}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{makecell}
+\usepackage{multirow}
+\usepackage{subcaption}
+\usepackage{tabularx}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\AtBeginDocument{\hypersetup{hidelinks,colorlinks=false,allcolors=black,pdfborder={0 0 0}}}
+\usepackage{float}
+\usepackage{placeins}
+\renewcommand{\ttdefault}{lmtt}
+\graphicspath{{./}}
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\raggedbottom
+
+\journal{Physical Communication}
+
+\begin{document}
+
+\begin{frontmatter}
+
+\title{Dynamic Graph-Based Joint Resource Allocation for C-V2X Using GATv2 and Deep Reinforcement Learning\tnoteref{funding}}
+
+\author[inst1]{Tongying Guo}
+\author[inst1]{Yilong Gao\corref{cor1}}
+\cortext[cor1]{Corresponding author. E-mail address: gyl33@stu.sjzu.edu.cn.}
+
+\affiliation[inst1]{organization={School of Information and Control Engineering, Shenyang Jianzhu University},
+            city={Shenyang},
+            country={China}}
+
+\tnotetext[funding]{This work was supported by the Educational Department of Liaoning Province, China (Grant No. LJ212510153007).}
+
+\begin{abstract}
+Cellular vehicle-to-everything (C-V2X) resource allocation becomes challenging in dense vehicular networks because rapidly varying topology and strong co-channel interference make distributed decisions unreliable. Existing deep reinforcement learning methods mainly rely on local observations and therefore cannot explicitly characterize interference coupling among links. To address this issue, we propose a distributed joint channel-and-power allocation method, termed GATv2-DDQN, for C-V2X spectrum reuse. Each V2V link is modeled as a node in a dynamic graph, and GATv2 is used to learn topology-aware embeddings by assigning adaptive attention weights to neighboring links. A two-stage sparsification strategy, combining physical-distance pruning and attention-based Top-$K$ re-pruning, is further introduced to reduce graph complexity from $\mathcal{O}(N^2)$ to $\mathcal{O}(N\cdot K)$ while preserving dominant interference relations. The learned graph embedding is concatenated with local observations and fed into a DDQN agent for distributed decision making. Simulations show that the proposed method achieves a final V2V success rate of 99.86\% in the baseline comparison, exceeding GATclassic-DDQN, GraphSAGE-DDQN, and fully connected DQN by about 0.13, 0.17, and 0.71 percentage points, respectively. When the number of vehicles increases to 40, the proposed method still maintains a V2V success rate above 90\%, while the average single-step inference latency is about 0.199 ms on the tested platform.
+\end{abstract}
+
+% Highlights are provided in a separate editable file for submission.
+
+\begin{keyword}
+C-V2X \sep resource allocation \sep graph attention network \sep deep reinforcement learning \sep multi-agent system
+\end{keyword}
+
+\end{frontmatter}
+
+%% main text
+\section{Introduction}\label{sec:introduction}
+
+Cellular vehicle-to-everything (C-V2X) supports low-latency and high-reliability communications for vehicle-to-vehicle (V2V) and vehicle-to-infrastructure (V2I) services, and has become a key enabler for cooperative driving and intelligent transportation systems \cite{khan2023advancing,garcia2020v2x,wang2017overview,garcia20215g}. In dense highway scenarios, multiple V2V links reuse the uplink spectrum assigned to V2I links. Fast topology variation and strong co-channel interference therefore make joint resource block allocation and power control highly challenging \cite{bergenhem2012vehicle,thunberg2019vehicle,firoozi2020formation}.
+
+Existing methods can be broadly divided into optimization-based and data-driven schemes. Conventional approaches, such as game-theoretic, matching, and heuristic methods, are effective in relatively static environments, but they usually depend on accurate channel state information and become less suitable for highly dynamic vehicular networks \cite{meuser2019cooperative,kma2024survey}. Deep reinforcement learning (DRL) improves adaptability and supports distributed decision making under uncertain CSI \cite{chen2019deep,yadav2023comprehensive,ye2019deep}. However, most DRL-based methods rely only on local observations and cannot explicitly capture interference coupling among V2V links. Although recent GNN-assisted methods introduce graph-based topology modeling \cite{huan2025resource,gao2020resource,li2025dynamic,ji2025graph}, mean-aggregation encoders may underrepresent dominant interferers, while dense graph construction increases online complexity.
+Recent studies in \emph{Physical Communication} have further advanced V2X/V2V resource-allocation design from survey, fairness-oriented DRL, and scalable MARL perspectives \cite{nair2024resource,liu2025drl,tao2025optimal,wang2025adaptive,morshed2026curriculum}.
+
+To address these issues, this paper proposes a distributed GATv2-DDQN framework for topology-aware resource block allocation and power control in C-V2X spectrum reuse. Specifically, a link-level dynamic graph is constructed to describe inter-link interference relationships, and GATv2 is used to learn topology embeddings by adaptively emphasizing critical interferers. A two-stage sparsification strategy, combining physical-distance pruning and attention-guided re-pruning, is further introduced to reduce redundant edges and inference overhead. The learned topology embeddings are then fused with local observations and fed into DDQN for distributed resource block selection and power control. In addition, delay-aware reward shaping and resource block balancing are incorporated to improve coordination among competing V2V links. In this way, the proposed GATv2-DDQN framework provides a unified solution that improves the trade-off among V2V reliability, V2I interference mitigation, and online decision efficiency.
+
+The main contributions of this paper are summarized as follows:
+
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\setlength{\parsep}{0pt}
+\setlength{\topsep}{2pt}
+\item A topology-aware link representation is established for the considered interference-coupled resource reuse task in C-V2X networks by organizing inter-link interference relationships and task-relevant node features into a dynamic graph. This representation provides structured input for subsequent topology encoding and enables distributed resource allocation to exploit coupling information beyond conventional local handcrafted observations.
+
+\item A GATv2-based topology encoder is developed to better distinguish heterogeneous interfering neighbors. Specifically, physical-distance pruning is first used to remove weakly related neighbors, and an attention-driven Top-$K$ re-pruning strategy is then introduced to preserve the most critical interferers. This design improves topology representation quality while reducing redundant message passing and online inference overhead.
+
+\item A distributed GATv2-DDQN framework is developed for joint resource block allocation and power control. The learned topology embeddings are fused with local link observations to construct the agent state, while delay-aware reward shaping and resource block balance regularization are incorporated to improve training stability and inter-agent coordination. As a result, the proposed method enhances the trade-off among V2V latency reliability, V2I interference mitigation, and online decision efficiency.
+\end{itemize}
+
+The remainder of this paper is organized as follows: Section~\ref{sec:system_model} introduces the system model and problem formulation. Section~\ref{sec:dynamic_graph} presents the dynamic graph construction and feature extraction method. Section~\ref{sec:algorithm} elaborates the joint resource allocation algorithm based on GATv2-DDQN. Section~\ref{sec:simulation} provides simulation results and analysis. Section~\ref{sec:conclusion} concludes the paper and discusses future research directions.
+
+\section{System Model and Problem Formulation}\label{sec:system_model}
+
+\subsection{Scenario Description}\label{subsec:scenario}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\linewidth]{fig1_highway_scenario}
+    \caption{Illustration of the highway C-V2X scenario with V2I and V2V links.}
+    \label{fig:scenario_overview}
+\end{figure}
+
+This paper considers a highway C-V2X scenario with a bidirectional eight-lane road (four lanes in each direction), as illustrated in Fig.~\ref{fig:scenario_overview}. A base station (BS), or equivalently a roadside unit (RSU), is placed near the center of the road \cite{rehman2023impact}. Vehicles simultaneously support two communication modes \cite{bian2018winner}:
+\begin{itemize}
+    \item \textbf{V2I (cellular user equipment, CUE) links:} vehicles transmit uplink data to the BS;
+    \item \textbf{V2V (vehicular user equipment, VUE) links:} vehicles exchange safety messages under stringent latency and reliability requirements \cite{anwar2019physical}.
+\end{itemize}
+For clarity, the available uplink spectrum is divided into $M$ orthogonal resource blocks \cite{abubakar2020vehicle}. Let $\mathcal{M} = \{1, 2, \dots, M\}$ denote the set of resource blocks, let each resource block have bandwidth $W$, and let $\sigma^2$ denote the noise power \cite{thakur2025qos}. Each resource block is assigned to one CUE uplink by the BS, while multiple V2V links are allowed to reuse the same resource block to improve spectrum efficiency \cite{zheng2021multi}. Let $\mathcal{K} = \{1, 2, \dots, K\}$ be the set of V2V links \cite{aung2023deep}. Each V2V link $k \in \mathcal{K}$ consists of one transmitter-receiver pair and selects one resource block together with one discrete power level in each decision slot \cite{ibrahim2024optimizing}. Let $\rho_k^m \in \{0,1\}$ denote the resource block selection indicator of link $k$ on resource block $m$ \cite{wang2023joint}. When $\rho_k^m = 1$, link $k$ reuses resource block $m$ in the current slot; otherwise $\rho_k^m = 0$ \cite{saxena2024lightweight}. Since each V2V link executes only one joint action per slot, we have:
+\begin{equation}\label{eq:rb_constraint}
+\sum_{m \in \mathcal{M}} \rho_k^m = 1, \quad \forall k \in \mathcal{K}.
+\end{equation}
+
+\subsection{Interference Modeling and Channel Capacity}\label{subsec:interference}
+
+Let $h_{a,b}^m$ denote the channel power gain (including path loss, shadowing, and small-scale fading) from transmitter $a$ to receiver $b$ on resource block $m$. $\sigma^2$ is the noise power per resource block.
+
+\subsubsection{V2I (CUE-to-BS) SINR and Capacity}
+
+On resource block $m$, the desired signal is transmitted by CUE $i(m)$, while the BS receives interference from all V2V transmitters reusing the same resource block. The resulting signal-to-interference-plus-noise ratio (SINR) of the V2I link on resource block $m$ is
+\begin{equation}\label{eq:v2i_sinr}
+\gamma_{i(m)}^{\mathrm{V2I}}(m) = \frac{P_{i(m)}^{\mathrm{c}} h_{i(m),\mathrm{B}}^m}{\sigma^2 + \sum_{k \in \mathcal{K}} \rho_k^m P_k^{\mathrm{v}} h_{k,\mathrm{B}}^m},
+\end{equation}
+where $h_{i(m),\mathrm{B}}^m$ is the channel gain from CUE to BS, and $h_{k,\mathrm{B}}^m$ is the interfering channel gain from V2V transmitter to BS. $P_{i(m)}^{\mathrm{c}}$ and $P_k^{\mathrm{v}}$ are the transmit powers of the CUE and the V2V link, respectively. $\rho_k^m \in \{0,1\}$ is the resource block selection indicator; $\rho_k^m = 1$ indicates that V2V link $k$ reuses resource block $m$. The corresponding V2I capacity (or rate) is:
+\begin{equation}\label{eq:v2i_rate}
+C_{i(m)}^{\mathrm{V2I}}(m) = W \log_2\left(1 + \gamma_{i(m)}^{\mathrm{V2I}}(m)\right).
+\end{equation}
+$W$ is the bandwidth of a single resource block. To characterize the system throughput, the total uplink V2I throughput can be defined as:
+\begin{equation}\label{eq:v2i_sum}
+C_{\mathrm{sum}}^{\mathrm{V2I}} = \sum_{m=1}^{M} C_{i(m)}^{\mathrm{V2I}}(m).
+\end{equation}
+
+\subsubsection{V2V SINR and Capacity}
+
+For V2V link $k$, let $\hat{k}$ denote its receiver. When link $k$ reuses resource block $m$ (i.e., $\rho_k^m = 1$), the desired signal power is $P_k^{\mathrm{v}} h_{k,\hat{k}}^m$. The receiver is affected by two interference sources: the CUE $i(m)$ on the same resource block and the other V2V transmitters that also reuse resource block $m$. The SINR of V2V link $k$ on resource block $m$ is therefore
+\begin{equation}\label{eq:v2v_sinr}
+\gamma_{k}^{\mathrm{V2V}}(m) = \frac{P_k^{\mathrm{v}} h_{k,\hat{k}}^m}{\sigma^2 + P_{i(m)}^{\mathrm{c}} h_{i(m),\hat{k}}^m + \sum_{j \in \mathcal{K}, j \neq k} \rho_j^m P_j^{\mathrm{v}} h_{j,\hat{k}}^m}.
+\end{equation}
+The corresponding V2V capacity is:
+\begin{equation}\label{eq:v2v_rate}
+C_{k}^{\mathrm{V2V}}(m) = W \log_2\left(1 + \gamma_{k}^{\mathrm{V2V}}(m)\right).
+\end{equation}
+
+\subsection{Optimization Problem Formulation}\label{subsec:optimization}
+
+In this spectrum-reuse setting, the resource block and power decisions of V2V links jointly determine their own transmission reliability and the co-channel interference imposed on V2I links. The resulting optimization problem is discrete, strongly coupled, time-varying, and non-convex. Consistent with the system configuration, we consider $M = 20$ resource blocks and $L = 3$ discrete power levels, collected in $\mathcal{P} = \{P_1, P_2, \dots, P_L\}$, e.g., $\{23, 10, 5\}$ dBm \cite{parvini2021aoi}. Each V2V link therefore has $M \times L = 60$ feasible joint actions, which matches the 60-dimensional discrete output space used by DDQN. Let $\boldsymbol{\rho}=\{\rho_k^m\}_{k \in \mathcal{K}, m \in \mathcal{M}}$ and $\mathbf{P}^{\mathrm{v}}=\{P_k^{\mathrm{v}}\}_{k \in \mathcal{K}}$ denote the joint resource block and power decisions of all V2V links. To balance V2V reliability and V2I uplink throughput, the joint resource-allocation problem is written as the following weighted optimization model, where $\alpha \ge 0$ and $\beta \ge 0$ denote the weights of the V2V and V2I performance terms, respectively:
+\begin{equation}\label{eq:objective}
+\begin{split}
+\max_{\boldsymbol{\rho},\,\mathbf{P}^{\mathrm{v}}} \quad &\alpha \sum_{k \in \mathcal{K}} \sum_{m \in \mathcal{M}} \rho_k^m C_{k}^{\mathrm{V2V}}(m;\boldsymbol{\rho},\mathbf{P}^{\mathrm{v}}) \\
+&+ \beta \sum_{m=1}^{M} C_{i(m)}^{\mathrm{V2I}}(m;\boldsymbol{\rho},\mathbf{P}^{\mathrm{v}}),
+\end{split}
+\end{equation}
+subject to the following constraints:
+\begin{align}
+&\mathrm{C1:} \quad \Pr(T_k \leq T_{\mathrm{max}}) \geq 1 - p_0, \quad \forall k \in \mathcal{K}, \label{eq:c1}\\
+&\mathrm{C2:} \quad \sum_{m \in \mathcal{M}} \rho_k^m = 1, \quad \forall k \in \mathcal{K}, \label{eq:c2}\\
+&\mathrm{C3:} \quad \rho_k^m \in \{0, 1\}, \quad \forall k \in \mathcal{K}, \forall m \in \mathcal{M}, \label{eq:c3}\\
+&\mathrm{C4:} \quad P_k^{\mathrm{v}} \in \mathcal{P}=\{P_1,P_2,\dots,P_L\}, \quad \forall k \in \mathcal{K}. \label{eq:c4}
+\end{align}
+Constraint C1 represents the latency-reliability requirement of V2V links, where $T_k$ denotes the packet delivery delay of link $k$, $T_{\mathrm{max}}$ is the maximum tolerable delay, and $p_0$ is the allowable outage probability. Constraint C2 enforces that each V2V link selects exactly one resource block. Constraint C3 specifies the binary resource block selection indicator, and Constraint C4 limits each action to the predefined discrete power set. Eq.~\eqref{eq:objective} should be understood as the ideal system-level design target over the joint action of all V2V links. However, because its value depends on globally coupled interference and long-horizon packet-delivery outcomes, it is not directly optimized in the decentralized DDQN implementation. Instead, Section~\ref{sec:algorithm} introduces the per-link surrogate reward in Eq.~\eqref{eq:total_reward}, which preserves the main optimization direction of Eq.~\eqref{eq:objective} while providing decomposable and dense learning signals under partial observability.
+
+\section{Dynamic Graph Construction and Feature Extraction}\label{sec:dynamic_graph}
+
+To explicitly describe interference coupling in distributed C-V2X, the resource-allocation problem is represented as a link-level dynamic graph, and GATv2 is used to extract topology-aware embeddings for subsequent decision making \cite{brody2022attentive}. Unlike pure DDQN, which relies only on local observations, this formulation injects relational information through graph structure without explicitly solving a global combinatorial optimization problem, thereby improving the effectiveness and stability of distributed resource allocation.
+
+\subsection{Communication-Based Dynamic Graph Construction}
+
+\subsubsection{Node Definition (Link-as-Node)}
+
+Let there be $N$ vehicles in the system, and each vehicle maintains at most 3 V2V transmitting links. Each V2V link is treated as a node in the graph, denoted as:
+\begin{equation}\label{eq:node_def}
+v \triangleq (i, l), \quad i \in \{1, \dots, N\}, \quad l \in \{1, 2, 3\},
+\end{equation}
+where $i$ is the transmitter vehicle index and $l$ is the link index of that vehicle. Thus, the total number of nodes is $|\mathcal{V}| = 3N$. This three-link setting follows the simulator configuration used in this study to model limited broadcast/neighborhood communication and to keep the dynamic graph size manageable; the proposed framework is not restricted to this value in principle.
+
+\subsubsection{Edge Definition for Candidate Interference and Coupling Relations}
+
+Define the graph at time $t$ as $\mathcal{G}_t = (\mathcal{V}, \mathcal{E}_t)$. To balance expressive power and complexity, this paper does not explicitly construct a fully connected interference graph but builds a set of candidate coupling edges and performs Top-K sparsification in Section~\ref{subsec:sparsification}. Candidate edges are generated by two types of rules:
+
+\textbf{Same-vehicle link coupling edges (same transmitter):} The three links of the same vehicle share power budget/scheduling behavior and have strong coupling when reusing resources. Therefore, for any $l \neq l'$, establish:
+\begin{equation}\label{eq:same_vehicle_edge}
+((i, l), (i, l')) \in \mathcal{E}_t.
+\end{equation}
+
+\textbf{Loose platoon communication topology edges (direct communication relationship):} If vehicle $i$ has a direct communication relationship with some vehicle in its destination set, cross-vehicle edges are established between corresponding link nodes of the two vehicles to transmit topology information and characterize potential interference/cooperation relationships. In engineering implementation, an undirected graph is used for storage and converted to bidirectional edges with self-loops during message passing.
+
+\subsubsection{Node Features (3M-dimensional Link State Vector)}
+
+For each link node $v = (i, l)$, construct the GATv2 input feature:
+\begin{equation}\label{eq:node_feature}
+\mathbf{x}_v = [\mathbf{H}_v^{\mathrm{V2I}} \|\, \mathbf{I}_v^{\mathrm{inter}} \|\, \mathbf{H}_v^{\mathrm{V2V}}] \in \mathbb{R}^{3M},
+\end{equation}
+where $M$ is the number of resource blocks. In this paper, $M = 20$, so the feature dimension is 60. Specifically:
+\begin{itemize}
+    \item $\mathbf{H}_v^{\mathrm{V2I}} \in \mathbb{R}^M$: The channel gain vector from transmitter vehicle $i$ to the BS, reflecting its potential interference capability to V2I on each resource block;
+    \item $\mathbf{I}_v^{\mathrm{inter}} \in \mathbb{R}^M$: The ``interference + noise'' vector measured by this link in the previous time slot, reflecting environmental congestion and reuse conflict intensity;
+    \item $\mathbf{H}_v^{\mathrm{V2V}} \in \mathbb{R}^M$: The channel gain vector of this V2V link on each resource block (including path loss and fast fading).
+\end{itemize}
+
+It should be noted that the above 60-dimensional vector is only used as the graph input feature for GATv2. In the subsequent DDQN decision stage, neighboring resource block selection information, remaining traffic, and remaining delay budget are also concatenated into the state. Therefore, the local observation dimension in Section~\ref{sec:algorithm} is 82, and the final DDQN input is ``32-dimensional graph embedding + 82-dimensional local observation = 114-dimensional''. The resulting link-level graph construction procedure is illustrated in Fig.~\ref{fig:graph_construction}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.9\linewidth]{fig2_graph_construction}
+    \caption{Construction of the link-level vehicular communication graph.}
+    \label{fig:graph_construction}
+\end{figure}
+\subsection{Sparsification Strategy Based on Top-K}\label{subsec:sparsification}
+
+Under dense traffic, the number of candidate edges may grow, thereby increasing graph computation overhead. To control complexity at $\mathcal{O}(N \cdot K)$ while retaining key coupling relationships, this paper adopts a two-stage sparsification:
+
+\subsubsection{Physical-Distance Pruning}
+
+Let the geometric position of node $v$ be denoted as $\mathbf{z}_v$, which can be given by transmitter vehicle coordinates or Tx-Rx midpoint coordinates. For each source node $v$, first filter candidate neighbors based on physical distance, keeping only the $K_{\mathrm{phy}}$ nearest nodes, or only keeping edges with distance not exceeding threshold $d_{\mathrm{th}}$:
+\begin{equation}\label{eq:phy_pruning}
+\mathcal{N}_v^{\mathrm{phy}} = \{u \in \mathcal{N}_v \mid d(\mathbf{z}_v, \mathbf{z}_u) \leq d_{\mathrm{th}}\}.
+\end{equation}
+The relation among the physical vehicle layout, the dense interference-coupling graph, and the sparsified communication graph retained for efficient message passing is shown in Fig.~\ref{fig:graph_sparsification}.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{fig3_graph_sparsification}
+    \caption{Physical space, dense interference graph, and sparse communication graph.}
+    \label{fig:graph_sparsification}
+\end{figure}
+
+\subsubsection{Attention-based Dynamic Re-pruning}
+
+Physical distance can only reflect geometric proximity but cannot fully characterize effective interference strength caused by instantaneous channel conditions, occlusion, and reuse conflicts. To further filter truly important coupling edges, this paper utilizes the first-layer multi-head attention coefficients of GATv2 to rank edge importance. For edge $(u, v)$, its average attention weight is defined as:
+\begin{equation}\label{eq:attn_weight}
+\alpha_{uv} = \frac{1}{H} \sum_{h=1}^{H} \alpha_{uv}^{(h)},
+\end{equation}
+where $H$ denotes the number of attention heads. Subsequently, for each source node $u$, the final sparse neighborhood is obtained by retaining the neighbor nodes corresponding to the Top-$K_{\mathrm{att}}$ largest attention scores:
+\begin{equation}\label{eq:att_pruning}
+\mathcal{N}_u^{\mathrm{att}}
+=
+\operatorname*{arg\,TopK}_{v \in \mathcal{N}_u^{\mathrm{phy}}}
+\left(\alpha_{uv}, K_{\mathrm{att}}\right).
+\end{equation}
+
+\subsection{Weighted GATv2 Aggregation Mechanism}
+
+\subsubsection{Input Normalization (LayerNorm)}
+
+Since node features simultaneously contain channel gains, interference power, and other physical quantities with different dimensions, to alleviate the impact of numerical scale differences on training stability \cite{sun2025maritime}, this paper first applies layer normalization to node features at the GATv2 input:
+\begin{equation}\label{eq:layernorm}
+\tilde{\mathbf{x}}_v = \mathrm{LayerNorm}(\mathbf{x}_v).
+\end{equation}
+
+\subsubsection{GATv2 Attention Computation}
+
+For any edge $(u, v)$, the unnormalized attention score of the $h$-th attention head is defined as:
+\begin{equation}\label{eq:attn_score}
+e_{uv}^{(h)} = \mathbf{a}^{(h)\top} \mathrm{LeakyReLU}\left(\mathbf{W}_{\mathrm{src}}^{(h)} \tilde{\mathbf{x}}_u + \mathbf{W}_{\mathrm{dst}}^{(h)} \tilde{\mathbf{x}}_v\right),
+\end{equation}
+where $\mathbf{a}^{(h)}$ is the attention vector and $\mathbf{W}_{\mathrm{src}}^{(h)}$, $\mathbf{W}_{\mathrm{dst}}^{(h)}$ are weight matrices. Subsequently, softmax normalization is performed over the incoming edge set of node $v$:
+\begin{equation}\label{eq:attn_softmax}
+\alpha_{uv}^{(h)} = \frac{\exp(e_{uv}^{(h)})}{\sum_{k \in \mathcal{N}(v)} \exp(e_{kv}^{(h)})}.
+\end{equation}
+
+Unlike average aggregation with fixed weights, GATv2 can adaptively adjust importance of different neighbors based on current input, making it more suitable for characterizing heterogeneous interference relationships that change with environment in V2X scenarios \cite{ding2022resource,li2023dmgan}.
+
+\subsubsection{Feature Aggregation}
+
+After obtaining attention weights, the aggregated result of node $v$ for the $h$-th head is:
+\begin{equation}\label{eq:agg}
+\mathbf{h}_v^{(h)} = \sum_{u \in \mathcal{N}(v)} \alpha_{uv}^{(h)} \mathbf{W}_{\mathrm{val}}^{(h)} \tilde{\mathbf{x}}_u.
+\end{equation}
+After concatenating or averaging multi-head results, the second layer of GATv2 maps them to the final topological embedding $\mathbf{h}_v \in \mathbb{R}^{32}$.
+
+\section{Joint Resource Allocation Based on GATv2-DDQN}\label{sec:algorithm}
+
+\subsection{DEC-POMDP Formulation}
+
+In distributed C-V2X scenarios, each V2V link acts as an independent agent and can observe only local channel and interference information, without explicit coordination of the actions of other links. A conventional single-agent Markov decision process (MDP) is therefore insufficient to describe the dynamics of this coupled multi-agent system. We model the joint resource-allocation problem as a decentralized partially observable Markov decision process (DEC-POMDP), and the overall GATv2-DDQN pipeline for graph-based topology extraction, state construction, and distributed resource block and power decision making is summarized in Fig.~\ref{fig:framework}.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.82\linewidth]{fig4_framework}
+    \caption{Overall architecture of the proposed GATv2-DDQN framework.}
+    \label{fig:framework}
+\end{figure}
+
+\subsubsection{State Space}
+
+For agent $k$, the final decision input at slot $t$ is $\mathbf{s}_{k,t}$, which is formed by concatenating the local observation $\mathbf{o}_{k,t} \in \mathbb{R}^{82}$ and the topological embedding $\mathbf{h}_{k,t} \in \mathbb{R}^{32}$.
+
+The local observation $\mathbf{o}_{k,t}$ summarizes the instantaneous communication environment and service requirements of link $k$ and includes:
+\begin{itemize}
+\setlength{\itemsep}{2pt}
+\setlength{\parsep}{0pt}
+\setlength{\topsep}{2pt}
+    \item Channel gain vector from transmitter to BS for V2I (20-dimensional);
+    \item ``Interference + noise'' power vector for each resource block in the previous time slot (20-dimensional);
+    \item Channel gain vector of the V2V link itself (20-dimensional);
+    \item Resource block selection indicator vector of neighboring links (20-dimensional);
+    \item Normalized remaining traffic (1-dimensional);
+    \item Normalized remaining delay budget (1-dimensional).
+\end{itemize}
+
+The topological embedding $\mathbf{h}_{k,t}$ is a 32-dimensional dense vector produced by the GATv2 module through message passing over the dynamic graph. After concatenation, $\mathbf{s}_{k,t} = [\mathbf{h}_{k,t} \|\, \mathbf{o}_{k,t}] \in \mathbb{R}^{114}$, so the agent retains high-resolution local information while gaining contextual awareness of the surrounding interference topology.
+
+\subsubsection{Action Space}
+
+To jointly determine spectrum selection and power control, resource block choice and transmit power are merged into one discrete action. The action space is defined as
+\begin{equation}\label{eq:action_space}
+\mathcal{A} = \mathcal{M} \times \mathcal{P},
+\end{equation}
+where $\mathcal{M} = \{1, 2, \dots, M\}$ denotes the resource block set and $\mathcal{P} = \{P_1, P_2, P_3\}$ denotes the discrete power level set. In this paper, $M = 20$ and the number of power levels is 3, so the total number of actions is $|\mathcal{A}| = M \times L = 20 \times 3 = 60$.
+
+In implementation, the agent outputs a discrete action index $a \in \{0, 1, \dots, 59\}$ and maps it to a specific resource block and power level through:
+\begin{equation}\label{eq:action_map}
+m = (a \bmod M) + 1, \quad \ell = \left\lfloor a / M \right\rfloor + 1, \quad p = P_{\ell}.
+\end{equation}
+
+\subsubsection{Design of Mixed Reward Functions}
+
+In the current implementation, the DDQN training reward is not expressed as a simple linear combination of V2V and V2I rates. Instead, it is built in two stages: a per-link base reward is first computed from normalized V2V communication quality and delay urgency, and coordination terms are then added to suppress resource block over-concentration and encourage urgency-aware power selection.
+
+Let $R_{\mathrm{v2v},k}(t)$ denote the instantaneous V2V rate of link $k$ and let $U_k(t)=T_k^{\mathrm{rem}}(t)/T_{\mathrm{max}}$ be the normalized remaining delay ratio. The base reward used in the environment is defined as:
+\begin{equation}\label{eq:base_reward}
+R_{\mathrm{base},k}(t) = 0.7\tanh\!\left(\frac{R_{\mathrm{v2v},k}(t)}{40}\right) + 0.3\bigl(1-U_k(t)\bigr).
+\end{equation}
+This design jointly favors high V2V transmission quality and timely packet completion, while keeping the reward magnitude numerically stable.
+
+Let $m_k(t) \in \mathcal{M}$ denote the resource block selected by V2V link $k$ at slot $t$, and let $p_k(t) \in \mathcal{P}$ denote its selected transmit power level, where $P_{\max}$ refers to the highest discrete power level in $\mathcal{P}$. To guide the system toward load balancing, this paper further introduces a resource block balance term based on the Gini coefficient. Let $c_m$ denote the number of V2V links selecting the $m$-th resource block in slot $t$. The imbalance degree of resource block usage is quantified by:
+\begin{equation}\label{eq:rb_selection_notation}
+\begin{aligned}
+\rho_k^m(t) &= \mathbb{I}(m_k(t)=m), \\
+P_k^{\mathrm{v}}(t) &= p_k(t), \\
+c_m(t) &= \sum_{k\in\mathcal{K}}\rho_k^m(t).
+\end{aligned}
+\end{equation}
+The notation in Eq.~\eqref{eq:rb_selection_notation} provides the link between Eq.~\eqref{eq:objective} and the sequential DDQN formulation: Eq.~\eqref{eq:objective} is the ideal system-level objective written in terms of joint resource block and power variables, while the reward design below uses the time-indexed per-link action variables $(m_k(t), p_k(t))$ that are directly executed by the agent in each slot.
+\begin{equation}\label{eq:gini}
+G_{\mathrm{RB}} = \frac{\sum_{i=1}^{M} \sum_{j=1}^{M} |c_i - c_j|}{2M \sum_{m=1}^{M} c_m}.
+\end{equation}
+A larger $G_{\mathrm{RB}}$ indicates stronger resource concentration. In implementation, the balance adjustment includes both a global Gini penalty and a local hot-spot resource block suppression term:
+\begin{equation}\label{eq:balance_reward}
+R_{\mathrm{balance},k}(t) = -\lambda_{\mathrm{gini}} G_{\mathrm{RB}} - \alpha_{\mathrm{hot}}\,\mathbb{I}\!\left(m_k(t) \in \mathcal{H}_{\mathrm{hot}}(t)\right),
+\end{equation}
+where $\mathcal{H}_{\mathrm{hot}}(t)$ denotes the set of resource blocks whose occupancy fraction exceeds the threshold $\eta_{\mathrm{hot}}$. In the experiments, $\lambda_{\mathrm{gini}}=0.012$, $\alpha_{\mathrm{hot}}=0.15$, and $\eta_{\mathrm{hot}}=0.22$.
+
+To satisfy strict delay constraints, urgency-aware power shaping is activated according to the remaining delay ratio. When $U_k(t)$ falls below the safety threshold $U_{\mathrm{th}}$, the implementation encourages the highest transmit-power level for urgent links; otherwise it discourages unnecessary use of the highest power level. The urgency shaping term is:
+\begin{equation}\label{eq:urgency}
+R_{\mathrm{urg},k}(t)=
+\begin{cases}
++\beta_{\mathrm{urg}}^{+}, & \substack{U_k(t) \leq U_{\mathrm{th}}\\ p_k(t)=P_{\max}}, \\
+-0.5\,\beta_{\mathrm{urg}}^{+}, & \substack{U_k(t) \leq U_{\mathrm{th}}\\ p_k(t)\neq P_{\max}}, \\
+-\beta_{\mathrm{urg}}^{-}, & \substack{U_k(t) > U_{\mathrm{th}}\\ p_k(t)=P_{\max}}, \\
++0.5\,\beta_{\mathrm{urg}}^{-}, & \substack{U_k(t) > U_{\mathrm{th}}\\ p_k(t)\neq P_{\max}}.
+\end{cases}
+\end{equation}
+In the reported implementation, $U_{\mathrm{th}}=0.25$, $\beta_{\mathrm{urg}}^{+}=0.018$, and $\beta_{\mathrm{urg}}^{-}=0.025$.
+
+Accordingly, the per-link reward used for DDQN training is written as:
+\begin{equation}\label{eq:total_reward}
+R_k(t)=R_{\mathrm{base},k}(t)+R_{\mathrm{balance},k}(t)+R_{\mathrm{urg},k}(t).
+\end{equation}
+Eq.~\eqref{eq:total_reward} is therefore not a strict algebraic reformulation of Eq.~\eqref{eq:objective}, but a tractable reward-shaping surrogate for decentralized learning. Specifically, $R_{\mathrm{base},k}$ and $R_{\mathrm{urg},k}$ directly encourage high-rate and delay-aware V2V transmission, thereby approximating the V2V reliability objective in Eq.~\eqref{eq:objective}; meanwhile, $R_{\mathrm{balance},k}$, together with the interference-coupled environment transition, discourages harmful resource block concentration and indirectly promotes the V2I sum-rate term. In other words, Eq.~\eqref{eq:objective} specifies \emph{what} system-level performance should be optimized, whereas Eq.~\eqref{eq:total_reward} specifies \emph{how} each decentralized agent is rewarded during sequential training under partial observability. Hence, maximizing the expected discounted return induced by Eq.~\eqref{eq:total_reward} guides the learned distributed policy toward high-quality feasible solutions of Eq.~\eqref{eq:objective}, while retaining stable per-link feedback under decentralized partial observability. The system-level V2I sum rate is still computed at every step and reported as a main evaluation metric.
+
+\subsection{Network Architecture}
+
+The proposed framework adopts end-to-end joint learning with a GATv2 feature extractor and a DDQN decision network. GATv2 first derives low-dimensional embeddings that capture graph-structured interference relations, and these embeddings are then concatenated with the local observation vector and fed to DDQN to produce the Q-values of all joint actions.
+
+\subsubsection{GATv2 Feature Extractor}
+
+The GATv2 module takes 60-dimensional graph features as input. An input-normalization layer first aligns heterogeneous feature scales and reduces the sensitivity of the attention mechanism to numerical range. Two GATv2 layers are then used for message passing and neighborhood aggregation. The first layer employs multi-head attention to assign adaptive neighbor weights, and the second layer maps the hidden representations to 32-dimensional topological embeddings. This design helps the model emphasize dominant interferers while suppressing irrelevant information.
+
+\subsubsection{DDQN Decision Network}
+
+The 32-dimensional graph embedding is concatenated with the 82-dimensional local observation to form a 114-dimensional state vector for DDQN. The decision network contains several fully connected layers and outputs a 60-dimensional Q-value vector corresponding to all joint actions over resource block and power selections \cite{zhang2024multi,amati2021topology}. During training, Double Q-learning is adopted to alleviate the Q-value overestimation problem of conventional DQN.
+
+\subsubsection{Non-Stationarity Challenge and GATv2 Topology Enhancement}
+
+When using Independent Deep Q-Network (I-DQN) to solve DEC-POMDP, each agent attempts to maximize its local action value function $Q_k(\mathbf{o}_{k,t}, a_{k,t})$. However, since joint rewards and state transitions highly depend on actions of other agents $\mathbf{a}_{-k,t}$, local observations $\mathbf{o}_{k,t}$ cannot satisfy the Markov property, causing the environment to exhibit strong non-stationarity.
+
+To alleviate this problem, this paper does not rely on explicit action interaction but establishes topological correlation of local observations through dynamic graph structure. Utilizing the feature aggregation mechanism of GATv2, the agent can obtain topological embedding $\mathbf{h}_{k,t}$ fused with neighbor features from the graph network. At this point, the agent's decision basis expands from pure local observation $\mathbf{o}_{k,t}$ to the enhanced state $\mathbf{s}_{k,t}$:
+\begin{equation}\label{eq:enhanced_state}
+\mathbf{s}_{k,t} = [\mathbf{h}_{k,t} \|\, \mathbf{o}_{k,t}].
+\end{equation}
+The topological embedding $\mathbf{h}_{k,t}$ implicitly encodes channel quality and potential action intentions of key interfering neighbors, significantly improving stationarity of the approximate transition probability $\Pr(\mathbf{s}_{k,t+1} \mid \mathbf{s}_{k,t}, a_{k,t})$. This mechanism theoretically compensates for the deficiency of I-DQN in dealing with partially observable environments without adding significant communication overhead.
+
+\subsection{Training Strategy}
+
+The complete online training and decision procedure is summarized in Algorithm~\ref{alg:gatv2_ddqn_train}.
+
+\begin{algorithm}[!t]
+\footnotesize
+\caption{GATv2-DDQN training and online decision}
+\label{alg:gatv2_ddqn_train}
+\begin{algorithmic}[1]
+\Require Replay buffer size $N_{\mathrm{buf}}$, mini-batch size $B$, discount factor $\gamma$, DDQN update interval $C_{\mathrm{dqn}}$, hard update interval $C_{\mathrm{hard}}$, soft update factor $\tau$
+\State Initialize online Q-network parameters $\theta$, target parameters $\theta^- \leftarrow \theta$, and GATv2 encoder parameters $\phi$
+\State Initialize replay buffer $\mathcal{D}$ and exploration rate $\epsilon$
+\For{episode $=1$ to $E$}
+    \State Reset environment and obtain local observation $\mathbf{o}_0$
+    \State Build sparse graph $\mathcal{G}_0$ via physical pruning + attention Top-$K$ re-pruning
+    \State Compute graph embedding $\mathbf{h}_0=\mathrm{GATv2}_{\phi}(\mathcal{G}_0,\mathbf{X}_0)$
+    \For{time step $t=0$ to $T-1$}
+        \State Form state $\mathbf{s}_t=[\mathbf{h}_t \| \mathbf{o}_t]$ and select action $a_t$ by $\epsilon$-greedy on $Q_{\theta}(\mathbf{s}_t,\cdot)$
+        \State Map $a_t$ to a joint resource block and power decision $(m_t,p_t)$ and execute in environment
+        \State Observe reward $r_t$, next local observation $\mathbf{o}_{t+1}$, and termination flag
+        \State Rebuild sparse graph and compute next embedding $\mathbf{h}_{t+1}=\mathrm{GATv2}_{\phi}(\mathcal{G}_{t+1},\mathbf{X}_{t+1})$
+        \State Store transition $(\mathbf{s}_t,a_t,r_t,\mathbf{s}_{t+1})$ in $\mathcal{D}$
+        \If{$|\mathcal{D}| \ge B$ \textbf{and} $t \bmod C_{\mathrm{dqn}}=0$}
+            \State Sample mini-batch from $\mathcal{D}$ and compute DDQN target via Eq.~\eqref{eq:ddqn_target}
+            \State Update online Q-network with Huber loss; update GATv2 with Eq.~\eqref{eq:aux_loss}
+            \If{$t \bmod C_{\mathrm{hard}}=0$}
+                \State Hard update target network: $\theta^- \leftarrow \theta$
+            \Else
+                \State Soft update target network via Eq.~\eqref{eq:soft_update}
+            \EndIf
+        \EndIf
+        \If{termination flag is true}
+            \State \textbf{break}
+        \EndIf
+    \EndFor
+    \State Decay exploration rate $\epsilon$
+\EndFor
+\State Save trained parameters $(\theta,\theta^-,\phi)$
+\end{algorithmic}
+\end{algorithm}
+
+Algorithm~\ref{alg:gatv2_ddqn_train} can be interpreted in three phases. First, the agent updates the sparse communication graph and extracts topology-aware embeddings using GATv2, then fuses them with local observations to form the DDQN state. Second, joint actions over resource block and power selections are chosen by an $\epsilon$-greedy policy, and transition tuples are collected through online interaction. Third, mini-batch replay is used to optimize the online Q-network and the GATv2 auxiliary objective, while the target network is synchronized by hybrid hard/soft updates. In this way, topology modeling and value-based decision learning are jointly stabilized under dynamic interference conditions.
+
+\subsubsection{DDQN Update}
+
+During training, agents store state transition tuples $(\mathbf{s}_t, a_t, r_t, \mathbf{s}_{t+1})$ in the experience replay buffer and update the online Q-network using mini-batch sampling. For each sample, its Double DQN target value is:
+\begin{equation}\label{eq:ddqn_target}
+y_t = r_t + \gamma Q_{\mathrm{target}}\left(\mathbf{s}_{t+1}, \arg\max_a Q_{\mathrm{online}}(\mathbf{s}_{t+1}, a)\right),
+\end{equation}
+where $\gamma$ is the discount factor. The online network is optimized through Huber loss to improve training stability. In the current implementation, DQN performs a mini-batch update every 25 steps.
+
+\subsubsection{Target Network Update Mechanism}
+
+To improve stability of target value estimation, this paper adopts a hybrid target network update mechanism. On one hand, when training conditions are met, soft update is used to gradually update target network parameters:
+\begin{equation}\label{eq:soft_update}
+\theta^{-} \leftarrow (1 - \tau) \theta^{-} + \tau \theta,
+\end{equation}
+where $\tau$ is the soft update coefficient. On the other hand, hard synchronization of the target network is performed every fixed number of steps to suppress error accumulation caused by long-term iteration.
+
+\subsubsection{GATv2 Auxiliary Training}
+
+In addition to the reinforcement learning backbone, GATv2 also learns more stable topological representations through auxiliary supervised tasks. Specifically, after forward propagation, GATv2 outputs a 20-dimensional channel quality prediction vector through a prediction head and matches it with normalized target channel quality. To enhance model robustness to local resource conflicts, this paper further uses a conflict graph constructed based on neighboring resource block conflict statistics to weight and scale supervised targets. Its auxiliary loss can be expressed as:
+\begin{equation}\label{eq:aux_loss}
+\mathcal{L}_{\mathrm{GAT}} = \mathcal{L}_{\mathrm{MSE}} + \lambda_{\mathrm{attn}} \mathcal{L}_{\mathrm{ent}},
+\end{equation}
+where $\mathcal{L}_{\mathrm{ent}}$ denotes the attention-entropy regularization term, $\hat{\mathbf{y}}_v$ and $\mathbf{y}_v$ are the predicted and target channel-quality vectors of node $v$, respectively, $c_v \in [0,1]$ denotes the normalized conflict intensity of node $v$ derived from neighboring resource block conflicts, and $\omega_c$ is the corresponding scaling coefficient. Accordingly,
+\begin{equation}\label{eq:mse_loss}
+\mathcal{L}_{\mathrm{MSE}} = \frac{1}{|\mathcal{V}|} \sum_{v \in \mathcal{V}} \|\hat{\mathbf{y}}_v - \mathbf{y}_v\|_2^2 \cdot (1 - \omega_c c_v)^2.
+\end{equation}
+In the reported experiments, the attention-entropy regularization coefficient is fixed to $\lambda_{\mathrm{attn}} = 1 \times 10^{-3}$.
+
+\section{Simulation Results and Analysis}\label{sec:simulation}
+
+\subsection{Simulation Setup and Parameters}
+
+Experiments are conducted on a system-level C-V2X reuse simulator in a bidirectional highway scenario with high mobility and dynamic co-channel interference \cite{rong2024connected}. The key settings are: 2 km road length, 2 GHz carrier, 10 MHz bandwidth with 20 resource blocks, vehicle speed 80--120 km/h, V2V packet size 320 Bytes, latency budget 100 ms, and V2V power set $\{23, 10, 5\}$ dBm; WINNER II B5/C2 models are used for V2V/V2I channels \cite{fang2026aoi}. For learning, GATv2 uses two heads with 32-dimensional embeddings, and DDQN outputs 60 joint actions. The system-level simulation configuration and the algorithm hyperparameter settings are summarized in Tables~\ref{tab:sim_config} and~\ref{tab:algo_hparams}, respectively, and all baselines follow the same settings for fair comparison.
+
+\begin{table}[H]
+\footnotesize
+\centering
+\caption{System-level simulation configuration}\label{tab:sim_config}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}X >{\centering\arraybackslash}p{1.7cm}}
+\toprule
+\textbf{Category} & \textbf{Parameter} & \textbf{Value} \\
+\midrule
+\multirow{4}{*}{\makecell[l]{Physical\\scenario}}
+& Road length & 2 km \\
+& Number of lanes & 8 (bidirectional) \\
+& Vehicle speed & 80--120 km/h \\
+& Carrier frequency & 2 GHz \\
+\midrule
+\multirow{3}{*}{\makecell[l]{Resources\\and channel}}
+& System bandwidth & 10 MHz \\
+& Number of resource blocks ($M$) & 20 \\
+& Noise PSD & $-174$ dBm/Hz \\
+\midrule
+\multirow{4}{*}{\makecell[l]{Traffic\\and power}}
+& V2V packet size & 320 Bytes \\
+& V2V latency constraint & 100 ms \\
+& V2V power levels & $\{23, 10, 5\}$ dBm \\
+& V2I transmit power & 23 dBm \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]
+\footnotesize
+\centering
+\caption{GATv2-DDQN hyperparameter settings}\label{tab:algo_hparams}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X >{\centering\arraybackslash}p{2.6cm}}
+\toprule
+\textbf{Hyperparameter} & \textbf{Value} \\
+\midrule
+Attention heads ($H$) & 2 \\
+Embedding dimension & 32 \\
+GAT learning rate & $5 \times 10^{-4}$ \\
+DDQN learning rate & $1 \times 10^{-3} \rightarrow 5 \times 10^{-4}$ \\
+Replay buffer size & 200,000 \\
+Batch size & 512 \\
+Discount factor ($\gamma$) & 0.9 \\
+Soft update ($\tau$) & 0.005 \\
+Urgency threshold ($U_{\mathrm{th}}$) & 0.25 \\
+Attention Top-$K$ ($K_{\mathrm{att}}$) & 6 \\
+Resource block balance weight ($\lambda_{\mathrm{gini}}$) & 0.012 \\
+Urgency coefficients $(\beta_{\mathrm{urg}}^{+},\beta_{\mathrm{urg}}^{-})$ & $(0.018, 0.025)$ \\
+Hot resource block threshold ($\eta_{\mathrm{hot}}$) & 0.22 \\
+Hot resource block penalty ($\alpha_{\mathrm{hot}}$) & 0.15 \\
+Attention regularization ($\lambda_{\mathrm{attn}}$) & $1 \times 10^{-3}$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+\FloatBarrier
+
+\subsection{Module-Level Evaluation of GATv2-DDQN}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{fig5_test_curve}
+    \caption{Time-series evolution of the V2V success rate and V2I sum rate.}
+    \label{fig:test_curve}
+\end{figure}
+
+Figure~\ref{fig:test_curve} shows the time-series evolution of the V2V success rate and V2I sum rate. The curves exhibit mild fluctuations because the metrics are measured instantaneously over dynamic channel conditions, but they remain stable in the later stage, indicating a converged resource-allocation policy in a time-varying interference environment.
+
+To better reveal the cumulative contribution of each proposed component, we perform a progressive ablation starting from a backbone without the auxiliary modules and then add urgency awareness, resource block balancing, conflict guidance, attention regularization, and adaptive re-pruning one by one. Since the primary objective of the proposed method is to improve V2V transmission reliability under dense interference, the normalized V2V score is used as the main metric in this analysis.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[t]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{fig6a_ablation_final_score}
+        \caption{Final normalized V2V score.}
+        \label{fig:ablation_metrics_a}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[t]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{fig6b_ablation_incremental_gain}
+        \caption{Incremental V2V gain by added module.}
+        \label{fig:ablation_metrics_b}
+    \end{subfigure}
+    \caption{Progressive ablation results of GATv2-DDQN on the main V2V metric.}
+    \label{fig:ablation_metrics}
+\end{figure}
+\begin{table}[H]
+\footnotesize
+\centering
+\caption{Progressive ablation summary statistics (mean $\pm$ std over 3 seeds).}
+\label{tab:ablation_metrics}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}X >{\centering\arraybackslash}p{2.2cm} >{\centering\arraybackslash}p{2.0cm}}
+\toprule
+\textbf{Stage} & \textbf{Final score} & \textbf{Gain vs prev.} \\
+\midrule
+Base & $0.232 \pm 0.013$ & -- \\
++Urgency & $0.237 \pm 0.005$ & $+0.006$ \\
++Resource Block Balancing & $0.323 \pm 0.004$ & $+0.085$ \\
++Conflict & $0.326 \pm 0.017$ & $+0.003$ \\
++Attention Regularization & $0.329 \pm 0.011$ & $+0.003$ \\
++Adaptive Re-pruning & $0.335 \pm 0.015$ & $+0.006$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+Figure~\ref{fig:ablation_metrics} shows a clear monotonic improvement in the normalized V2V score as the proposed modules are progressively introduced. The backbone starts from 0.232, while the full model reaches 0.335, corresponding to an absolute gain of about 0.103. Among all components, resource block balancing provides the dominant improvement, increasing the normalized V2V score by about 0.085 in a single step, which indicates that resource block de-concentration is the key mechanism for preserving V2V reliability under dense spectrum reuse.
+
+The remaining modules bring smaller but still positive gains. Urgency awareness yields a modest improvement at the early stage, while conflict guidance and attention regularization further refine the reuse policy after resource block balancing is enabled. Adaptive re-pruning also contributes an additional positive gain and leads to the best final V2V score in the full model. These results suggest that the proposed modules are complementary rather than redundant: resource block balancing acts as the main performance driver, whereas the other components provide cumulative refinements that further improve the robustness of V2V resource allocation.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[t]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{fig7a_ddqn_power_distribution}
+        \caption{FC-DQN}
+        \label{fig:power_dist_ddqn}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[t]{0.48\linewidth}
+        \centering
+        \includegraphics[width=\linewidth]{fig7b_gat_power_distribution}
+        \caption{GATv2-DDQN}
+        \label{fig:power_dist_gat}
+    \end{subfigure}
+    \caption{Power-selection distribution under different remaining transmission times (TTL).}
+    \label{fig:power_dist_compare}
+\end{figure}
+
+Figure~\ref{fig:power_dist_compare} further illustrates the learned action preference under different remaining transmission times (TTL). For FC-DQN, the policy relies heavily on 23 dBm when TTL is short, but gradually shifts toward lower power as TTL increases (23 dBm drops from about 0.92 to 0.65, while 10/5 dBm rise to roughly 0.19/0.16). For GATv2-DDQN, 23 dBm remains dominant across TTL (about 0.56--0.58), yet the distribution rebalances from 10 dBm toward 5 dBm as more time becomes available (10 dBm decreases from about 0.33 to 0.18, while 5 dBm increases from about 0.10 to 0.24). These trends indicate TTL-aware behavior: under tight deadlines the policy prioritizes reliability, whereas with sufficient time it can reduce interference by lowering power.
+
+\FloatBarrier
+\subsection{Baseline Comparison and System-Level Evaluation}
+
+To assess the benefit of graph modeling and adaptive attention, the proposed method is compared with FC-DQN and GraphSAGE-DDQN.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{fig8_baseline_comparison}
+    \caption{Comparison of V2V link success rate across baseline methods.}
+    \label{fig:baseline_comparison}
+\end{figure}
+
+Figure~\ref{fig:baseline_comparison} compares the V2V link success-rate curves of FC-DQN, GraphSAGE-DDQN, GATclassic-DDQN, and GATv2-DDQN during training. Graph-based modeling clearly improves distributed resource allocation: FC-DQN can learn a basic policy from local observations, while GraphSAGE-DDQN and GATclassic-DDQN achieve more stable high-rate behavior after incorporating neighborhood structure. The proposed GATv2-DDQN attains the highest final V2V success rate, reaching 99.86\%, compared with 99.73\% for GATclassic-DDQN, 99.69\% for GraphSAGE-DDQN, and 99.15\% for FC-DQN. This result indicates that adaptive attention is more effective than uniform neighbor aggregation for identifying dominant interference sources.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{fig9_robustness}
+    \caption{Grouped-bar comparison of four baseline methods under vehicle density from 20 to 100: V2V success rate (left) and V2I rate (right).}
+    \label{fig:robustness}
+\end{figure}
+Figure~\ref{fig:robustness} compares FC-DQN, GraphSAGE-DDQN, GATclassic-DDQN, and GATv2-DDQN as vehicle density increases from 20 to 100. The left panel reports the V2V success rate and the right panel reports the V2I rate in a grouped-bar style. As the traffic becomes denser, all methods show an overall degradation trend, especially beyond 60 vehicles, which reflects the stronger interference and resource contention under heavy load.
+
+FC-DQN achieves the highest V2I rate only under the lightest load (210.0 at 20 vehicles), but its V2V reliability is already lower than that of the graph-based methods and degrades more rapidly as density increases. Under the heaviest load of 100 vehicles, GATv2-DDQN records the highest values on both metrics among the four methods, with a V2V success rate of 0.7360 and a V2I rate of 102.0, compared with 0.7328/94.43 for GATclassic-DDQN, 0.7105/84.55 for GraphSAGE-DDQN, and 0.6650/92.0 for FC-DQN. These results suggest that topology-aware attention provides a more stable V2V--V2I trade-off under heavy traffic.
+
+From a scalability viewpoint, FC-DQN has complexity about $\mathcal{O}(N\cdot F^2)$, while dense graph aggregation can approach $\mathcal{O}(N^2\cdot F)$. With distance pruning and Top-$K$ refinement, the proposed method is reduced to approximately $\mathcal{O}(N\cdot K\cdot F)$ ($K \ll N$), which improves scalability in dense traffic.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.85\linewidth]{fig10_latency}
+    \caption{Average single-step decision latency of different algorithms (total and GNN-only).}
+    \label{fig:latency}
+\end{figure}
+
+Figure~\ref{fig:latency} reports the measured per-step decision latency: FC-DQN, GraphSAGE-DDQN, GATclassic-DDQN, and GATv2-DDQN require about 0.071 ms, 0.298 ms, 0.152 ms, and 0.199 ms, respectively. FC-DQN is the fastest because it uses only an MLP without graph processing. GATv2-DDQN remains close to GATclassic-DDQN, and the GNN-only overhead is small (up to about 0.015 ms). Since typical C-V2X safety-message intervals are around 100 ms, all methods satisfy real-time requirements, while GATv2-DDQN offers a better reliability--robustness--latency trade-off.
+\FloatBarrier
+\section{Conclusion}\label{sec:conclusion}
+
+This paper investigated distributed joint resource block allocation and power control for C-V2X spectrum reuse under dynamic topology variation and strong interference coupling. To address this problem, a GATv2-DDQN framework was developed by modeling V2V links as dynamic-graph nodes, extracting topology-aware embeddings with GATv2, and introducing a two-stage sparsification strategy to reduce redundant graph computation while preserving dominant interference relations. By fusing graph embeddings with local observations, the DDQN agent performs distributed joint decision making over resource block and power selections without explicit centralized coordination.
+
+Compared with representative baselines, the framework achieves higher V2V success rate and stronger robustness in dense traffic while keeping decision latency within practical C-V2X timing requirements. Simulation results further verify that the proposed method provides a favorable trade-off among V2V reliability, V2I interference mitigation, and online decision efficiency. These findings support the potential of topology-aware graph reinforcement learning for real-time resource management in interference-limited vehicular communications. Nevertheless, this study is still constrained by relatively idealized sensing/communication assumptions and a highway-oriented graph construction design.
+
+Future work will focus on adaptive pruning mechanisms, temporally enhanced topology modeling, and more robust distributed policies under imperfect CSI and more heterogeneous mobility environments.
+
+%% References
+\begin{thebibliography}{99}
+
+\bibitem{khan2023advancing}
+\href{https://doi.org/10.3390/s23042261}{M.J. Khan, M.A. Khan, S. Malik, et al., Advancing C-V2X for level 5 autonomous driving from the perspective of 3GPP standards, Sensors, 23 (4) (2023) 2261.}
+
+\bibitem{garcia2020v2x}
+\href{https://doi.org/10.1109/ACCESS.2020.3028621}{D. Garcia-Roger, E. Gonzalez, D. Martin-Sacristan, et al., V2X support in 3GPP specifications: From 4G to 5G and beyond, IEEE Access, 8 (2020) 190946--190963.}
+
+\bibitem{wang2017overview}
+\href{https://doi.org/10.1145/3161587.3161593}{X. Wang, S. Mao, M.X. Gong, An overview of 3GPP cellular vehicle-to-everything standards, GetMobile: Mobile Computing and Communications, 21 (3) (2017) 19--25.}
+
+\bibitem{garcia20215g}
+\href{https://doi.org/10.1109/COMST.2021.3057017}{M.H.C. Garcia, A. Molina-Galan, M. Boban, et al., A tutorial on 5G NR V2X communications, IEEE Communications Surveys and Tutorials, 23 (3) (2021) 1972--2026.}
+
+\bibitem{bergenhem2012vehicle}
+\href{https://doi.org/10.1016/j.sbspro.2012.06.1098}{C. Bergenhem, E. Hedin, D. Skarin, Vehicle-to-vehicle communication for a platooning system, Procedia--Social and Behavioral Sciences, 48 (2012) 1222--1233.}
+
+\bibitem{thunberg2019vehicle}
+\href{https://doi.org/10.1109/LNET.2019.2929026}{J. Thunberg, N. Lyamin, K. Sjoberg, et al., Vehicle-to-vehicle communications for platooning: Safety analysis, IEEE Networking Letters, 1 (4) (2019) 168--172.}
+
+\bibitem{firoozi2020formation}
+\href{https://doi.org/10.1016/j.conengprac.2020.104714}{R. Firoozi, X. Zhang, F. Borrelli, Formation and reconfiguration of tight multi-lane platoons, Control Engineering Practice, 108 (2021) 104714.}
+
+\bibitem{meuser2019cooperative}
+\href{https://doi.org/10.1145/3328905.3338535}{T. Meuser, D. Bischoff, B. Richerzhagen, et al., Cooperative offloading in context-aware networks: A game-theoretic approach, in: Proc. 13th ACM Int. Conf. Distributed and Event-based Systems, 2019, pp. 55--66.}
+
+\bibitem{kma2024survey}
+\href{https://doi.org/10.31642/jokmc/2018/110217}{A.A. Kma, F.G. Abdulkadhim, A survey of resource allocation in V2V communications, Journal of Kufa for Mathematics and Computer, 11 (2) (2024) 141--146.}
+
+\bibitem{chen2019deep}
+\href{https://doi.org/10.1109/WCNC.2019.8886105}{M. Chen, J. Chen, X. Chen, S. Zhang, S. Xu, A deep learning based resource allocation scheme in vehicular communication systems, in: Proc. IEEE Wireless Communications and Networking Conf. (WCNC), 2019, pp. 1--6.}
+
+\bibitem{yadav2023comprehensive}
+\href{https://doi.org/10.3390/s23104710}{P. Yadav, A. Mishra, S. Kim, A comprehensive survey on multi-agent reinforcement learning for connected and automated vehicles, Sensors, 23 (10) (2023) 4710.}
+
+\bibitem{ye2019deep}
+\href{https://doi.org/10.1109/TVT.2019.2897134}{H. Ye, G.Y. Li, B.H.F. Juang, Deep reinforcement learning based resource allocation for V2V communications, IEEE Transactions on Vehicular Technology, 68 (4) (2019) 3163--3173.}
+
+\bibitem{nair2024resource}
+\href{https://doi.org/10.1016/j.phycom.2024.102351}{A. Nair, S. Tanwar, Resource allocation in V2X communication: State-of-the-art and research challenges, Physical Communication, 64 (2024) 102351.}
+
+\bibitem{liu2025drl}
+\href{https://doi.org/10.1016/j.phycom.2025.102870}{D. Liu, Y. Cao, Y. Shi, Z. Lei, DRL-based resource allocation for max--min fairness in V2V network, Physical Communication, 73 (2025) 102870.}
+
+\bibitem{tao2025optimal}
+\href{https://doi.org/10.1016/j.phycom.2025.102779}{M. Tao, H. Quan, C. Bian, D. Zou, J. Zhao, Optimal subcarrier selection and power allocation in OFDMA-NOMA for vehicular communication, Physical Communication, 72 (2025) 102779.}
+
+\bibitem{wang2025adaptive}
+\href{https://doi.org/10.1016/j.phycom.2025.102876}{Z. Wang, X. Shi, Y. Yang, Adaptive resource allocation for semantic-aware vehicular wireless networks with hierarchical codebooks, Physical Communication, 73 (2025) 102876.}
+
+\bibitem{morshed2026curriculum}
+\href{https://doi.org/10.1016/j.phycom.2026.103062}{M. Morshed, M.Z. Chowdhury, Curriculum-assisted multi-agent reinforcement learning for scalable V2X resource allocation, Physical Communication, 76 (2026) 103062.}
+
+\bibitem{huan2025resource}
+\href{https://doi.org/10.32604/cmc.2025.065860}{Z. Huan, J. Sun, Z. Chen, et al., Resource allocation in V2X networks: A double deep Q-network approach with graph neural networks, Computers, Materials \& Continua, 84 (3) (2025) 5427--5443.}
+
+\bibitem{gao2020resource}
+\href{https://doi.org/10.1109/GLOBECOM42002.2020.9322426}{Z. Gao, M. Eisen, A. Ribeiro, Resource allocation via graph neural networks in free space optical fronthaul networks, in: Proc. IEEE Global Communications Conf. (GLOBECOM), 2020, pp. 1--6.}
+
+\bibitem{li2025dynamic}
+\href{https://doi.org/10.3390/s25165209}{Z. Li, G. Li, Z. Wu, et al., Dynamic allocation of C-V2X communication resources based on graph attention network and deep reinforcement learning, Sensors, 25 (16) (2025) 5209.}
+
+\bibitem{ji2025graph}
+\href{https://doi.org/10.1109/JIOT.2024.3469547}{M. Ji, Q. Wu, P. Fan, N. Cheng, W. Chen, J. Wang, K.B. Letaief, Graph neural networks and deep reinforcement learning based resource allocation for V2X communications, IEEE Internet of Things Journal, 12 (4) (2025) 3613--3628.}
+
+\bibitem{rehman2023impact}
+\href{https://doi.org/10.3390/s23104901}{A. Rehman, R. Valentini, E. Cinque, et al., On the impact of multiple access interference in LTE-V2X and NR-V2X sidelink communications, Sensors, 23 (10) (2023) 4901.}
+
+\bibitem{bian2018winner}
+\href{https://doi.org/10.1109/TWC.2017.2785249}{J. Bian, J. Sun, C.X. Wang, et al., A WINNER+ based 3-D non-stationary wideband MIMO channel model, IEEE Transactions on Wireless Communications, 17 (3) (2018) 1755--1767.}
+
+\bibitem{anwar2019physical}
+\href{https://doi.org/10.1109/VTCFall.2019.8891313}{W. Anwar, N. Franchi, G. Fettweis, Physical layer evaluation of V2X communications technologies: 5G NR-V2X, LTE-V2X, IEEE 802.11bd, and IEEE 802.11p, in: Proc. IEEE 90th Vehicular Technology Conf. (VTC2019-Fall), 2019, pp. 1--7.}
+
+\bibitem{abubakar2020vehicle}
+\href{https://eprints.usm.my/63041/}{S. Abubakar, Vehicle to vehicle physical sidelink shared channel capacity estimation and resource allocation for 5G network, Ph.D. thesis, Universiti Sains Malaysia, 2024.}
+
+\bibitem{thakur2025qos}
+\href{https://doi.org/10.1109/TNSM.2024.3479870}{K.P. Thakur, B. Palit, A QoS-aware uplink spectrum and power allocation with link adaptation for vehicular communications in 5G networks, IEEE Transactions on Network and Service Management, 22 (1) (2025) 592--604.}
+
+\bibitem{zheng2021multi}
+\href{https://doi.org/10.1109/JIOT.2025.3650400}{Y. Zheng, L.D. Nguyen, T.Q. Duong, Multiagent deep reinforcement learning for optimal resource allocation in AoI-aware energy-efficient platoon-based C-V2X networks, IEEE Internet of Things Journal, 13 (6) (2026) 10814--10828.}
+
+\bibitem{aung2023deep}
+\href{https://doi.org/10.1109/JIOT.2023.3329893}{P.S. Aung, L.X. Nguyen, Y.K. Tun, Z. Han, C.S. Hong, Deep reinforcement learning based joint spectrum allocation and configuration design for STAR-RIS-assisted V2X communications, IEEE Internet of Things Journal, 11 (7) (2024) 11298--11311.}
+
+\bibitem{ibrahim2024optimizing}
+\href{https://doi.org/10.3390/app14020531}{M.A. Ibrahim, Z. Chen, Y. Wang, et al., Optimizing V2X communication: Spectrum resource allocation and power control strategies for next-generation wireless technologies, Applied Sciences, 14 (2) (2024) 531--548.}
+
+\bibitem{wang2023joint}
+\href{https://doi.org/10.1109/TVT.2023.3299691}{P. Wang, W. Wu, J. Liu, G. Chai, L. Feng, Joint spectrum and power allocation for V2X communications with imperfect CSI, IEEE Transactions on Vehicular Technology, 72 (12) (2023) 16338--16353.}
+
+\bibitem{saxena2024lightweight}
+\href{https://doi.org/10.1109/COMSNETS63942.2025.10885627}{C. Saxena, D. Mukherjee, K.P. Thakur, S. Behera, B. Palit, A lightweight QoS-aware resource allocation method for NR-V2X networks, in: Proc. Int. Conf. COMmunication Systems and NETworks (COMSNETS), 2025, pp. 324--331.}
+
+\bibitem{brody2022attentive}
+\href{https://openreview.net/forum?id=F72ximsx7C1}{S. Brody, U. Alon, E. Yahav, How attentive are graph attention networks?, in: Proc. Int. Conf. Learning Representations (ICLR), 2022.}
+
+\bibitem{sun2025maritime}
+\href{https://doi.org/10.3390/math13162643}{Y. Sun, W. Luo, Z. Xu, et al., Maritime mobile edge computing for sporadic tasks: A PPO-based dynamic offloading strategy, Mathematics, 13 (16) (2025) 2643.}
+
+\bibitem{ding2022resource}
+\href{https://doi.org/10.3390/math10193415}{Y. Ding, Y. Huang, L. Tang, et al., Resource allocation in V2X communications based on multi-agent reinforcement learning with attention mechanism, Mathematics, 10 (19) (2022) 3415.}
+
+\bibitem{li2023dmgan}
+\href{https://doi.org/10.1109/TKDE.2022.3221316}{R. Li, F. Zhang, T. Li, et al., DMGAN: Dynamic multi-hop graph attention network for traffic forecasting, IEEE Transactions on Knowledge and Data Engineering, 35 (9) (2023) 9088--9101.}
+
+\bibitem{parvini2021aoi}
+\href{https://doi.org/10.1109/TVT.2023.3259688}{M. Parvini, M.R. Javan, N. Mokari, B. Abbasi, E.A. Jorswieck, AoI-aware resource allocation for platoon-based C-V2X networks via multi-agent multi-task reinforcement learning, IEEE Transactions on Vehicular Technology, 72 (8) (2023) 9880--9896.}
+
+\bibitem{zhang2024multi}
+\href{https://doi.org/10.1109/TNNLS.2023.3341334}{Y. Zhang, M. Yue, J. Wang, et al., Multi-agent graph-attention deep reinforcement learning for post-contingency grid emergency voltage control, IEEE Transactions on Neural Networks and Learning Systems, 35 (3) (2024) 3341--3350.}
+
+\bibitem{amati2021topology}
+\href{https://doi.org/10.23919/AEIT67669.2025.11218058}{G. Amati, F. Mangiatordi, E. Pallotti, S. Angelini, P. Salvo, Topology intelligence: GNN-powered 5G V2X, in: Proc. AEIT Int. Annual Conf. (AEIT), Amantea (CS), Italy, 2025, pp. 1--6.}
+
+\bibitem{rong2024connected}
+\href{https://doi.org/10.1109/TVT.2024.3395637}{D. Rong, S. Jin, C. Yang, Connected and autonomous vehicle trajectory planning considering communication delay, IEEE Transactions on Vehicular Technology, 73 (9) (2024) 12668--12681.}
+
+\bibitem{fang2026aoi}
+\href{https://arxiv.org/abs/2601.19372}{H. Fang, X. Li, C. Guo, et al., AoI-driven queue management and power control in V2V networks: A GNN-enhanced MARL approach, arXiv preprint arXiv:2601.19372, 2026.}
+
+\bibitem{giuliano20245g}
+\href{https://doi.org/10.1109/ACCESS.2024.3396361}{R. Giuliano, From 5G-advanced to 6G in 2030: New services, 3GPP advances, and enabling technologies, IEEE Access, 12 (2024) 63238--63270.}
+
+\end{thebibliography}
+
+\end{document}
